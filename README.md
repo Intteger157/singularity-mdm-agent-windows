@@ -1,21 +1,20 @@
-<p align="center">
-  <img src="logo.svg" width="88" height="88" alt="">
-</p>
+<p align="center"><img src="logo.svg" width="86" alt=""></p>
 <h1 align="center">Singularity MDM · Windows Agent</h1>
-<p align="center"><strong>Служба Windows и приложение в системном трее для Singularity MDM</strong></p>
+<p align="center"><strong>Windows service, system tray app and MSI installers</strong></p>
 <p align="center">
-  <a href="#build">Сборка EXE</a> ·
-  <a href="#release">Пакеты MSI</a> ·
-  <a href="docs/service.md">Диагностика</a> ·
-  <a href="https://github.com/Intteger157/singularity-mdm">Сервер и консоль</a>
+  <a href="#build">Build the EXE</a> ·
+  <a href="#release">Package an MSI</a> ·
+  <a href="docs/service.md">Troubleshooting</a> ·
+  <a href="https://github.com/Intteger157/singularity-mdm">Server and console</a> ·
+  <a href="https://github.com/Intteger157/singularity-mdm-agent-android">Android agent</a>
 </p>
 
-Агент передаёт серверу сведения об устройстве, применяет политики, устанавливает приложения и возвращает результаты команд. Исходники службы, иконки и установщика находятся в этом репозитории. Для сборки EXE достаточно Windows, PowerShell и Go.
+The Windows agent reports inventory, applies policies, installs software and returns command results to Singularity MDM. This repository includes the service, tray app, icons and installer sources.
 
 <a id="build"></a>
-## Собрать EXE
+## Build the EXE
 
-Откройте PowerShell на **Windows x64** с **Go 1.25+**. Первый запуск скачает зависимости Go и утилиту `rsrc` для иконки.
+Open PowerShell on **Windows x64** with **Go 1.25 or later**. The first build downloads Go dependencies and the `rsrc` icon tool.
 
 ```powershell
 git clone https://github.com/Intteger157/singularity-mdm-agent-windows.git
@@ -23,52 +22,52 @@ cd singularity-mdm-agent-windows
 .\build-agent.ps1
 ```
 
-Готовый файл — **`installer\staging\singularity-agent.exe`**. Для этой сборки не нужны сервер, токен или WiX. Если скачали ZIP через **Code → Download ZIP**, распакуйте архив и выполните последнюю команду в папке со скриптом.
+Find the executable at **`installer\staging\singularity-agent.exe`**. This build works without WiX, a server or an enrollment token. For a ZIP download, extract the archive and run the last command from the folder containing the script.
 
 <a id="release"></a>
-## Выбрать пакет
+## Choose a package
 
-| Задача | Файл полного выпуска | Как использовать |
-|---|---|---|
-| Автоматическая регистрация | `singularity-agent-<версия>.exe` | Загрузите в раздел Autopilot консоли |
-| Новый компьютер | `singularity-agent-<версия>-enrollment.msi` | Передайте установщик через закрытый канал |
-| Обновление | `singularity-agent-<версия>-update.msi` | Установите поверх агента на уже зарегистрированном ПК |
+| Task | Full release artifact | Distribution |
+| --- | --- | --- |
+| Autopilot | `singularity-agent-<version>.exe` | Upload to the enrollment page |
+| Enroll a new PC | `singularity-agent-<version>-enrollment.msi` | Use a restricted channel |
+| Update a managed PC | `singularity-agent-<version>-update.msi` | Install over the existing agent |
 
-### Только обновление
+### Update only
 
-Для MSI установите WiX с поддержкой схемы v4. Сборка проверена на WiX 6.0.1. Укажите адрес сервера, на котором компьютер уже зарегистрирован.
+Install WiX with support for the v4 schema. The build was tested with WiX 6.0.1. Use the same server where the PC is enrolled.
 
 ```powershell
 .\build-agent.ps1 -UpdateOnly -ServerUrl "https://mdm.example.com"
 ```
 
-Результат — `installer\dist\singularity-agent-update.msi`. Установщик использует сохранённые учётные данные устройства.
+The installer at `installer\dist\singularity-agent-update.msi` reuses the device's saved credentials.
 
-### Полный выпуск
+### Full release
 
-В консоли выберите **Устройства → Windows → Добавить устройство**. Подставьте адрес своей установки и введите токен организации в скрытом приглашении PowerShell.
+Open **Devices → Windows → Add device** in the console. Enter the organization token at the masked PowerShell prompt.
 
 ```powershell
 .\build-agent.ps1 -Release -ServerUrl "https://mdm.example.com"
 ```
 
-Скрипт один раз компилирует EXE и упаковывает его в оба MSI. Все три файла появятся в `installer\dist\<версия>\`.
+The script compiles one EXE and packages it in both MSI files. All three artifacts appear in `installer\dist\<version>\`.
 
 > [!WARNING]
-> Из MSI регистрации можно извлечь токен организации. Храните этот пакет в закрытом хранилище. Исключите его из публичных релизов, логов и артефактов CI.
+> The enrollment MSI contains a recoverable organization token. Keep it out of public releases, logs and CI artifacts.
 
-## Проверить установку
+## Verify the installation
 
 ```powershell
 Get-Service SingularityMDMAgent
 ```
 
-Ожидаемый статус — `Running`. В карточке компьютера проверьте версию агента и время последнего подключения. Если служба запущена, но данные не обновляются, откройте [инструкцию по диагностике](docs/service.md).
+Expect **Running**. Check the version and last contact time in the console. For stale inventory or tray issues, see [service troubleshooting](docs/service.md).
 
-## Разработка
+## Development
 
-- Запустите `go test ./...` в Windows.
-- Перед выпуском увеличьте `AgentVersion` в [identity.go](internal/brand/identity.go). Версия используется в имени EXE и обоих MSI.
-- Скрипт пишет файлы внутри клона. Для дополнительного локального копирования EXE укажите `-AutopilotDir`. [Подробнее о выпуске и обновлениях](installer/README.md).
+- Run `go test ./...` on Windows.
+- Increase `AgentVersion` in [identity.go](internal/brand/identity.go) before a release.
+- To copy the EXE to an additional local directory, pass `-AutopilotDir`. See [release and upgrade instructions](installer/README.md).
 
 [Singularity MDM](https://github.com/Intteger157/singularity-mdm) · [Apache License 2.0](LICENSE) · [NOTICE](NOTICE)
