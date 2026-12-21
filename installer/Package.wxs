@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="Singularity MDM Agent"
+    Manufacturer="Singularity MDM"
+    Version="$(var.AgentVersion).0"
+    UpgradeCode="a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+    Scope="perMachine">
+
+    <MajorUpgrade
+      AllowDowngrades="yes"
+      Schedule="afterInstallExecute" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <InstallExecuteSequence>
+      <Custom Action="RemoveLegacyAgentService" Before="EnsureAgentService" Condition="NOT REMOVE" />
+      <Custom Action="EnsureAgentService" After="InstallServices" Condition="NOT REMOVE" />
+      <Custom Action="ConfigureAgentInstall" After="EnsureAgentService" Condition="NOT REMOVE" />
+      <Custom Action="NotifyServerUninstall" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+    <Feature Id="MainFeature" Title="Singularity MDM Agent" Level="1">
+      <ComponentRef Id="AgentComponent" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="AGENTDIR" Name="Singularity MDM Agent" />
+    </StandardDirectory>
+  </Fragment>
+
+  <Fragment>
+    <Component Id="AgentComponent" Directory="AGENTDIR" Guid="b2c3d4e5-f6a7-8901-bcde-f12345678901">
+      <File Id="SingularityAgentExe" Source="$(var.AgentBinary)" KeyPath="yes" />
+
+      <ServiceInstall
+        Id="SingularityAgentServiceInstall"
+        Name="SingularityMDMAgent"
+        DisplayName="Singularity MDM Agent"
+        Description="Singularity MDM agent for Windows device management"
+        Type="ownProcess"
+        Start="auto"
+        ErrorControl="normal"
+        Account="LocalSystem"
+        Vital="yes" />
+
+      <ServiceControl
+        Id="SingularityAgentServiceControl"
+        Name="SingularityMDMAgent"
+        Start="install"
+        Stop="both"
+        Remove="uninstall"
+        Wait="yes" />
+
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Singularity MDM\Agent">
+        <RegistryValue Name="ServerURL" Value="$(var.ServerUrl)" Type="string" />
+        <?if "$(var.PackageType)" = "enrollment" ?>
+        <RegistryValue Name="EnrollmentToken" Value="$(env.MDM_MSI_ENROLLMENT)" Type="string" />
+        <?endif?>
+      </RegistryKey>
+    </Component>
+  </Fragment>
+
+  <Fragment>
+    <CustomAction
+      Id="RemoveLegacyAgentService"
+      Directory="System6432Folder"
+      ExeCommand="cmd.exe /c sc stop HMDMAgent 2&gt;nul &amp; sc delete HMDMAgent 2&gt;nul"
+      Execute="commit"
+      Impersonate="no"
+      Return="ignore" />
+
+    <CustomAction
+      Id="EnsureAgentService"
+      Directory="System6432Folder"
+      ExeCommand="cmd.exe /c sc create SingularityMDMAgent binPath= &quot;[AGENTDIR]singularity-agent.exe&quot; start= auto obj= LocalSystem DisplayName= &quot;Singularity MDM Agent&quot;"
+      Execute="commit"
+      Impersonate="no"
+      Return="ignore" />
+
+    <CustomAction
+      Id="ConfigureAgentInstall"
+      FileRef="SingularityAgentExe"
+      ExeCommand="-install"
+      Execute="commit"
+      Impersonate="no"
+      Return="ignore" />
+
+    <CustomAction
+      Id="NotifyServerUninstall"
+      FileRef="SingularityAgentExe"
+      ExeCommand="-uninstall"
+      Execute="deferred"
+      Impersonate="no"
+      Return="ignore" />
+  </Fragment>
+</Wix>
