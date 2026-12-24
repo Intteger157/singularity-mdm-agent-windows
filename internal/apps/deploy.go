@@ -147,6 +147,12 @@ func deployApp(app RequiredApp, opts DeployOptions, state *AppsState, installed 
 	if !opts.ForceRecheck && state.ShouldSkipDeploy(app) {
 		switch {
 		case !appMissingLocally(app, installed):
+			// A confirmed recovery allows a later removal of the same version
+			// to be repaired. An empty inventory is not confirmation.
+			if len(installed) > 0 && state.DriftRepairAttempted(app) && normalizeAppType(app.AppType) != AppTypeWinget {
+				delete(state.DriftRepairs, appKey(app.ID))
+				return true, nil
+			}
 			log.Printf(
 				"app deploy: skip id=%d name=%q fingerprint=%q (already deployed per local cache)",
 				app.ID,
@@ -308,8 +314,11 @@ func deployURLApp(app RequiredApp, opts DeployOptions, state *AppsState, install
 	}
 
 	expectedVersion := app.ExpectedVersion()
-	presence := EvaluateInstallPresence(app.Name, expectedVersion, installed)
+	presence, missingExecutable := evaluateInstallPresence(app.Name, expectedVersion, installed)
 	revisionChanged := catalogRevisionChanged(app, state)
+	if missingExecutable {
+		progress.note("Ignoring stale registry entry: missing executable; reinstalling application")
+	}
 	progress.Report(
 		InstallStatusDownloading,
 		fmt.Sprintf(
@@ -323,6 +332,7 @@ func deployURLApp(app RequiredApp, opts DeployOptions, state *AppsState, install
 	)
 
 	if presence == InstallUpToDate && !revisionChanged && !shouldCheckUpdate(app, state) {
+		delete(state.DriftRepairs, appKey(app.ID))
 		state.MarkDeployed(app)
 		progress.Report(InstallStatusSuccess, "App already installed and up to date; skipping deployment")
 		reportStatus(opts.StatusReporter, app.ID, app.Name, InstallStatusSkipped, "Already installed / up to date")
@@ -404,6 +414,11 @@ func deployURLApp(app RequiredApp, opts DeployOptions, state *AppsState, install
 	}
 
 	resultMessage := formatInstallResult(result)
+	if missingExecutable && result.ExitCode != exitCodeSuccessRebootRequired {
+		if EvaluateInstallPresence(app.Name, expectedVersion, system.CollectInstalledSoftware()) == InstallMissing {
+			return reportDeployFailure(opts, progress, app, state, "Repair failed: could not confirm application presence after installation", nil)
+		}
+	}
 	log.Printf("app deploy: install succeeded id=%d name=%q exitCode=%d", app.ID, app.Name, result.ExitCode)
 	progress.Report(InstallStatusSuccess, resultMessage)
 	reportStatus(opts.StatusReporter, app.ID, app.Name, InstallStatusSuccess, resultMessage)

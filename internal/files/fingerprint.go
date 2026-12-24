@@ -3,7 +3,9 @@
 package files
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"path/filepath"
 	"strings"
 )
 
@@ -31,4 +33,17 @@ func DeploymentFingerprint(deployment RequiredFileDeployment) string {
 
 func appliedFileKey(fileID uint) string {
 	return fmt.Sprintf("%d", fileID)
+}
+
+// Saving a profile recreates its rule IDs. Track the work at each destination
+// independently of the row ID and timestamp, without storing script text.
+func deploymentAction(d RequiredFileDeployment) (key, fingerprint string) {
+	destination := strings.TrimSpace(d.DestinationPath)
+	digest := strings.ToLower(strings.TrimSpace(d.SHA256))
+	if d.FileID == 0 || destination == "" || digest == "" {
+		return "", ""
+	}
+	key = fmt.Sprintf("%d:%s", d.FileID, strings.ToLower(filepath.Clean(destination)))
+	script := strings.TrimSpace(strings.ReplaceAll(d.PostActionScript, "\r\n", "\n"))
+	return key, fmt.Sprintf("%s:%t:%x", digest, d.Unzip, sha256.Sum256([]byte(script)))
 }

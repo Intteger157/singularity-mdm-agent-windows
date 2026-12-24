@@ -99,6 +99,11 @@ func DeployRequired(deployments []RequiredFileDeployment, opts DeployOptions) {
 	stateChanged := false
 	for _, deployment := range deployments {
 		if state.ShouldSkipDeploy(deployment) {
+			// Migrate exact legacy matches before a later profile save changes IDs.
+			if key, _ := deploymentAction(deployment); key != "" && state.AppliedActions[key] == "" {
+				state.MarkDeployed(deployment)
+				stateChanged = true
+			}
 			log.Printf("file deploy: skip id=%d file_id=%d destination=%q (already applied)", deployment.ID, deployment.FileID, deployment.DestinationPath)
 			continue
 		}
@@ -124,7 +129,7 @@ func DeployRequired(deployments []RequiredFileDeployment, opts DeployOptions) {
 	}
 }
 
-const skipDownloadActionLogMessage = "File already downloaded. Executing post-action script..."
+const skipDownloadActionLogMessage = "File already downloaded. Reusing verified cache."
 
 func deployOne(deployment RequiredFileDeployment, opts DeployOptions) (string, error) {
 	reportLog(opts.Logger, deployment, "Downloading", fmt.Sprintf("Downloading %q", deployment.OriginalName))
@@ -172,13 +177,13 @@ func deployOne(deployment RequiredFileDeployment, opts DeployOptions) (string, e
 		return fmt.Sprintf("Deployed %q to %s", deployment.OriginalName, destination), nil
 	}
 
-	reportLog(opts.Logger, deployment, "Installing", fmt.Sprintf("Running post-action script: %s", script))
+	reportLog(opts.Logger, deployment, "Installing", "Running post-action script")
 	output, err := runPostActionScript(destination, script)
 	if err != nil {
 		return deploymentFailureMessage(output, err), fmt.Errorf("post-action script: %w", err)
 	}
 
-	message := fmt.Sprintf("Deployed %q to %s", deployment.OriginalName, destination)
+	message := fmt.Sprintf("Deployed %q to %s\nPost-action script completed successfully", deployment.OriginalName, destination)
 	if output != "" {
 		message += "\n" + output
 	}

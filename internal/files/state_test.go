@@ -65,6 +65,60 @@ func TestShouldSkipDeploySupportsLegacyUpdatedAtValue(t *testing.T) {
 	}
 }
 
+func TestDeploymentTracksActionsAcrossProfileSaves(t *testing.T) {
+	t.Parallel()
+
+	state := newEmptyFilesState()
+	rule := RequiredFileDeployment{
+		ID: 4, FileID: 2, SHA256: "deadbeef", UpdatedAt: "2026-12-22T19:23:49Z",
+		DestinationPath: "C:/Packages/Client", Unzip: true,
+	}
+	state.MarkDeployed(rule)
+	rule.ID = 6
+	rule.UpdatedAt = "2026-12-22T19:31:00Z"
+	rule.PostActionScript = "Write-Output 'installed'"
+	if state.ShouldSkipDeploy(rule) {
+		t.Fatal("extracting an archive does not complete a later post-action")
+	}
+	state.MarkDeployed(rule)
+	rule.ID++
+	rule.UpdatedAt = "2026-12-22T19:32:00Z"
+	if !state.ShouldSkipDeploy(rule) {
+		t.Fatal("saving the same rule must not rerun a successful script")
+	}
+	for _, change := range []func(*RequiredFileDeployment){
+		func(r *RequiredFileDeployment) { r.PostActionScript = "Write-Output 'changed'" },
+		func(r *RequiredFileDeployment) { r.DestinationPath = "C:/Packages/Other" },
+		func(r *RequiredFileDeployment) { r.Unzip = false },
+		func(r *RequiredFileDeployment) { r.SHA256 = "01234567" },
+	} {
+		changed := rule
+		change(&changed)
+		if state.ShouldSkipDeploy(changed) {
+			t.Fatalf("changed deployment was skipped: %+v", changed)
+		}
+	}
+}
+
+func TestLegacyFileHashCannotSatisfyNewPostAction(t *testing.T) {
+	t.Parallel()
+
+	state := newEmptyFilesState()
+	state.AppliedFiles["2"] = "deadbeef"
+	state.DeployedRules["4"] = "deadbeef@2026-12-22T19:23:49Z"
+	rule := RequiredFileDeployment{
+		ID: 6, FileID: 2, SHA256: "deadbeef", UpdatedAt: "2026-12-22T19:31:00Z",
+		DestinationPath: "C:/Packages/Client", Unzip: true, PostActionScript: "Write-Output 'installed'",
+	}
+	if state.ShouldSkipDeploy(rule) {
+		t.Fatal("the legacy file hash is not proof the new script ran")
+	}
+	state.DeployedRules["6"] = "deadbeef@2026-12-22T19:31:00Z"
+	if !state.ShouldSkipDeploy(rule) {
+		t.Fatal("agent upgrade must not replay a successful unchanged rule")
+	}
+}
+
 func TestMarkDeployedPersistsAppliedFiles(t *testing.T) {
 	t.Parallel()
 

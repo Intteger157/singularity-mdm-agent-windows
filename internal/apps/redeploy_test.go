@@ -3,10 +3,67 @@
 package apps
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Intteger157/singularity-mdm-agent-windows/internal/system"
 )
+
+func TestDeployRepairsMissingRegisteredExecutable(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "Callspire.exe")
+	if err := os.WriteFile(filepath.Join(dir, "unins001.exe"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	installed := []system.InstalledSoftwareInfo{{
+		Name: "Callspire 1.1.54", Version: "1.1.54", InstallLocation: dir + `\`,
+		DisplayIcon: `"` + exe + `",0`, UninstallString: `"` + filepath.Join(dir, "unins001.exe") + `" /SILENT`,
+	}}
+	// Stop at the download boundary without executing an installer.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "test download reached", http.StatusNotFound)
+	}))
+	defer server.Close()
+	app := RequiredApp{ID: 42, Name: "Callspire", Version: "1.1.54", DownloadURL: server.URL + "/setup.exe"}
+	state := newEmptyAppsState()
+	state.MarkDeployed(app)
+	if line := EvaluateRequiredApp(app, state, installed); line != "- App [Callspire]: Queued for installation" {
+		t.Fatalf("evaluation with only the uninstaller left = %q", line)
+	}
+	for _, force := range []bool{false, true} {
+		var output string
+		opts := DeployOptions{ForceRecheck: force, StepLogger: func(_ uint, _, _, log string) error {
+			output = log
+			return nil
+		}}
+		_, err := deployApp(app, opts, &state, installed)
+		if err == nil || !strings.Contains(err.Error(), "test download reached") {
+			t.Fatalf("force=%v: expected download after local removal, got %v", force, err)
+		}
+		if !strings.Contains(output, "presence=missing") || !strings.Contains(output, "missing executable") {
+			t.Fatalf("force=%v: missing diagnostic in %q", force, output)
+		}
+	}
+	if !state.DriftRepairAttempted(app) {
+		t.Fatal("a failed repair must not loop on every compliance check")
+	}
+	if err := os.WriteFile(exe, []byte("restored"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := EvaluateInstallPresence(app.Name, app.Version, installed); got != InstallUpToDate {
+		t.Fatalf("presence after repair = %v", got)
+	}
+	if _, err := deployApp(app, DeployOptions{}, &state, nil); err != nil || !state.DriftRepairAttempted(app) {
+		t.Fatal("missing inventory cannot confirm a repair")
+	}
+	if changed, err := deployApp(app, DeployOptions{}, &state, installed); err != nil || !changed || state.DriftRepairAttempted(app) {
+		t.Fatal("confirmed recovery must allow repair after a later removal")
+	}
+}
 
 func TestAppMissingLocally(t *testing.T) {
 	t.Parallel()

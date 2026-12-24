@@ -29,6 +29,8 @@ type InstalledSoftwareInfo struct {
 	InstallDate     string `json:"install_date"`
 	UninstallString string `json:"uninstall_string,omitempty"`
 	MSIProductCode  string `json:"-"`
+	InstallLocation string `json:"-"`
+	DisplayIcon     string `json:"-"`
 	machineKeyPath  string
 }
 
@@ -469,7 +471,10 @@ func appendSoftwareFromRegistry(root registry.Key, path string, seen map[string]
 		installDate := formatInstallDate(subKey)
 		uninstallString := readUninstallString(subKey)
 		machineKeyPath, msiProductCode := "", ""
+		var installLocation, displayIcon string
 		if root == registry.LOCAL_MACHINE {
+			installLocation, _, _ = subKey.GetStringValue("InstallLocation")
+			displayIcon, _, _ = subKey.GetStringValue("DisplayIcon")
 			machineKeyPath = path + `\` + subKeyName
 			if msi, _, _ := subKey.GetIntegerValue("WindowsInstaller"); msi == 1 {
 				if guid, err := windows.GUIDFromString(subKeyName); err == nil && guid != (windows.GUID{}) {
@@ -495,6 +500,8 @@ func appendSoftwareFromRegistry(root registry.Key, path string, seen map[string]
 			InstallDate:     installDate,
 			UninstallString: uninstallString,
 			MSIProductCode:  msiProductCode,
+			InstallLocation: installLocation,
+			DisplayIcon:     displayIcon,
 			machineKeyPath:  machineKeyPath,
 		})
 		subKey.Close()
