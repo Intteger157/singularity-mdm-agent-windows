@@ -4,28 +4,35 @@ package policies
 
 import (
 	"sync"
-
-	"github.com/Intteger157/singularity-mdm-agent-windows/internal/apps"
 )
 
 var (
-	requiredAppsMu            sync.RWMutex
-	requiredAppIDs            = map[uint]struct{}{}
-	requiredAppsInitialized   bool
+	requiredAppsMu          sync.RWMutex
+	requiredAppIDs          = map[uint]struct{}{}
+	requiredAppsInitialized bool
 )
 
-// UpdateRequiredAppIDs stores the latest required application IDs from effective configuration.
-func UpdateRequiredAppIDs(required []apps.RequiredApp) {
+// Older servers and cached configurations only have the deployment queue.
+// An explicit empty assignment list means that every app was unassigned.
+func updateAssignedApps(config EffectiveConfig) {
+	ids := config.AssignedAppIDs
+	if ids == nil {
+		for _, app := range config.RequiredApps {
+			ids = append(ids, app.ID)
+		}
+	}
+	updateRequiredAppIDs(ids)
+}
+
+func updateRequiredAppIDs(ids []uint) {
 	requiredAppsMu.Lock()
 	defer requiredAppsMu.Unlock()
-
 	requiredAppsInitialized = true
-	requiredAppIDs = make(map[uint]struct{}, len(required))
-	for _, app := range required {
-		if app.ID == 0 {
-			continue
+	requiredAppIDs = make(map[uint]struct{}, len(ids))
+	for _, id := range ids {
+		if id != 0 {
+			requiredAppIDs[id] = struct{}{}
 		}
-		requiredAppIDs[app.ID] = struct{}{}
 	}
 }
 
@@ -50,5 +57,5 @@ func InitRequiredAppIDsFromCache() {
 	if err != nil || config.UpdatedAt == "" {
 		return
 	}
-	UpdateRequiredAppIDs(config.RequiredApps)
+	updateAssignedApps(config)
 }

@@ -648,6 +648,7 @@ func effectiveConfigFromResponse(response api.EffectiveConfigResponse, err error
 			ScreenLockTimeout: response.Payload.ScreenLockTimeout,
 			RequireBitLocker:  response.Payload.RequireBitLocker,
 		},
+		AssignedAppIDs:  response.AssignedAppIDs,
 		RequiredApps:    requiredApps,
 		FileDeployments: fileDeployments,
 		ProfileID:       response.ProfileID,

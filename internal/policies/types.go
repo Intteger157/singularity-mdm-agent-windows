@@ -18,6 +18,7 @@ type Payload struct {
 
 // EffectiveConfig is the full effective-config API response cached locally.
 type EffectiveConfig struct {
+	AssignedAppIDs  []uint                    `json:"assignedAppIds"`
 	Payload          Payload                       `json:"payload"`
 	RequiredApps     []apps.RequiredApp            `json:"requiredApps"`
 	FileDeployments  []files.RequiredFileDeployment `json:"fileDeployments"`

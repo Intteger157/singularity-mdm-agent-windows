@@ -161,6 +161,7 @@ type AppliedProfilePayload struct {
 
 // EffectiveConfigResponse is returned by GET /rest/windows/devices/:id/effective-config.
 type EffectiveConfigResponse struct {
+	AssignedAppIDs  []uint                    `json:"assignedAppIds"`
 	Payload         EffectiveConfigPayload    `json:"payload"`
 	RequiredApps    []RequiredAppPayload      `json:"requiredApps"`
 	FileDeployments []FileDeploymentPayload   `json:"fileDeployments"`
@@ -196,7 +197,7 @@ func IsEmptyEffectiveConfig(response EffectiveConfigResponse) bool {
 	if strings.TrimSpace(response.Source) != "" {
 		return false
 	}
-	return len(response.RequiredApps) == 0 && len(response.FileDeployments) == 0
+	return len(response.AssignedAppIDs) == 0 && len(response.RequiredApps) == 0 && len(response.FileDeployments) == 0
 }
 func NewAPIClient(cfg config.Config) *APIClient {
 	return &APIClient{

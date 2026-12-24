@@ -34,7 +34,7 @@ func (c EffectiveConfig) HasAssignedPolicy() bool {
 	if strings.TrimSpace(c.Source) != "" {
 		return true
 	}
-	return len(c.RequiredApps) > 0 || len(c.FileDeployments) > 0
+	return len(c.AssignedAppIDs) > 0 || len(c.RequiredApps) > 0 || len(c.FileDeployments) > 0
 }
 
 // ConfigHash returns a stable fingerprint for diffing server-provided configuration.
